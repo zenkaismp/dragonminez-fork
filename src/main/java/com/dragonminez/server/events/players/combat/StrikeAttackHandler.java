@@ -44,6 +44,7 @@ import com.dragonminez.server.events.players.combat.StrikeCombos.MysticBallCombo
 import com.dragonminez.common.stats.StatsCapability;
 import com.dragonminez.common.stats.character.Cooldowns;
 import com.dragonminez.common.stats.StatsProvider;
+import com.dragonminez.common.stats.techniques.CustomStrikes;
 import com.dragonminez.common.stats.techniques.StrikeAttackData;
 import com.dragonminez.common.stats.techniques.TechniqueData;
 import com.dragonminez.server.dynamicgrowth.DynamicGrowthService;
@@ -717,6 +718,18 @@ public class StrikeAttackHandler {
 		if (stunned) {
 			endStrike(player, target, active, true);
 			discardStrikeProjectiles(player);
+			return;
+		}
+
+		// Zenkai: strike personalizado. A linha do tempo da receita roda no CustomStrikeRunner; aqui so avanca o tick e
+		// fecha. Sem lambda neste arquivo: o ZE mira lambda$applyStrikeDamage$40 pelo numero.
+		if (CustomStrikes.isCustomId(active.techniqueId())) {
+			int customTick = active.ticksElapsed() + 1;
+			if (CustomStrikeRunner.tick(player, target, active.techniqueId(), customTick, active.totalDamage())) {
+				endStrike(player, target, active);
+			} else {
+				ACTIVE.put(player.getUUID(), active.withTicksElapsed(customTick));
+			}
 			return;
 		}
 
@@ -1495,7 +1508,8 @@ public class StrikeAttackHandler {
 			MinecraftForge.EVENT_BUS.post(
 					new DMZEvent.StrikeAttackFireEvent(player, stats, strike, target));
 
-			if (!NO_ENGAGE_DAMAGE_STRIKES.contains(pending.techniqueId())) applyStrikeDamage(player, target, perHitDamage, pending.techniqueId(), false);
+			// Zenkai: o strike personalizado bate no tempo de cada golpe da receita, nao na trava.
+			if (!NO_ENGAGE_DAMAGE_STRIKES.contains(pending.techniqueId()) && !CustomStrikes.isCustomId(pending.techniqueId())) applyStrikeDamage(player, target, perHitDamage, pending.techniqueId(), false);
 			//teleportToTargetFront(player, target);
 			setStrikeLocked(player, true);
 			setStrikeLocked(target, true);
@@ -3005,7 +3019,7 @@ public class StrikeAttackHandler {
 
 	}
 
-	private static void applyStrikeDamage(ServerPlayer player, LivingEntity target, double damage, String techniqueId, boolean isFinalHit) {
+	static void applyStrikeDamage(ServerPlayer player, LivingEntity target, double damage, String techniqueId, boolean isFinalHit) {
 		if (damage <= 0) return;
 		if (!isFinalHit) if (target.getHealth() - damage <= 1.0F) damage = Math.max(0.01F, target.getHealth() - 1.0F);
 
@@ -3037,8 +3051,10 @@ public class StrikeAttackHandler {
 		Vec3 toAttacker = new Vec3(player.getX() - target.getX(), 0.0, player.getZ() - target.getZ());
 		if (toAttacker.lengthSqr() > 1.0E-4) center = center.add(toAttacker.normalize().scale(target.getBbWidth() * 0.5));
 
+		// Zenkai: o strike personalizado bate na cor que o jogador escolheu.
+		int color = CustomStrikes.isCustomId(techniqueId) ? CustomStrikeRunner.impactColor(player, techniqueId) : shockwaveColor(techniqueId);
 		NetworkHandler.sendToTrackingEntityAndSelf(
-				new ShockwaveVfxS2C(center.x, center.y, center.z, scale, shockwaveColor(techniqueId), lifetime), player);
+				new ShockwaveVfxS2C(center.x, center.y, center.z, scale, color, lifetime), player);
 	}
 
 	private static int shockwaveColor(String techniqueId) {
@@ -3059,7 +3075,7 @@ public class StrikeAttackHandler {
 		};
 	}
 
-	private static void grantKillXpIfNeeded(ServerPlayer player, LivingEntity target, String techniqueId) {
+	static void grantKillXpIfNeeded(ServerPlayer player, LivingEntity target, String techniqueId) {
 		if (target == null || target.isAlive()) return;
 		StatsProvider.get(StatsCapability.INSTANCE, player).ifPresent(stats -> {
 			TechniqueData tech = stats.getTechniques().getUnlockedTechniques().get(techniqueId);
@@ -3126,18 +3142,18 @@ public class StrikeAttackHandler {
 		NetworkHandler.sendToTrackingEntityAndSelf(new TriggerAnimationS2C(player.getUUID(), TriggerAnimationS2C.AnimationType.KI_ANIMATION_STOP, 0, -1, ""), player);
 	}
 
-	private static void freezeEntity(LivingEntity entity) {
+	static void freezeEntity(LivingEntity entity) {
 		entity.setDeltaMovement(Vec3.ZERO);
 		entity.hurtMarked = true;
 	}
 
-	private static void faceEntity(LivingEntity source, LivingEntity target) {
+	static void faceEntity(LivingEntity source, LivingEntity target) {
 		if (source == null || target == null) return;
 		source.lookAt(EntityAnchorArgument.Anchor.EYES, target.getEyePosition());
 		source.setYHeadRot(source.getYRot());
 	}
 
-	private static void faceStrikeTarget(ServerPlayer player, LivingEntity target) {
+	static void faceStrikeTarget(ServerPlayer player, LivingEntity target) {
 		Integer partId = STRIKE_ANCHOR_PART.get(player.getUUID());
 		if (partId != null) {
 			var anchor = TargetHelper.getEntityOrPart(player.level(), partId);
@@ -3162,7 +3178,8 @@ public class StrikeAttackHandler {
 	}
 
 	private static void playStrikeHitAnimation(ServerPlayer player, LivingEntity target, String techniqueId) {
-		if (POSE_DRIVEN_STRIKES.contains(techniqueId)) return;
+		// Zenkai: no strike personalizado a pose da vitima vem do golpe da receita (CustomStrikeRunner).
+		if (POSE_DRIVEN_STRIKES.contains(techniqueId) || CustomStrikes.isCustomId(techniqueId)) return;
 		if (!(target instanceof ServerPlayer serverPlayer)) return;
 
 		String anim = STRIKE_HIT_ANIM;
@@ -3180,7 +3197,7 @@ public class StrikeAttackHandler {
 		);
 	}
 
-	private static void playVictimHurtPose(ServerPlayer player, LivingEntity victim, String playerAnim, String sagaAnim) {
+	static void playVictimHurtPose(ServerPlayer player, LivingEntity victim, String playerAnim, String sagaAnim) {
 		if (victim == null || victim.isDeadOrDying()) return;
 
 		if (victim instanceof ServerPlayer victimPlayer) {
@@ -3218,7 +3235,7 @@ public class StrikeAttackHandler {
 		}
 	}
 
-	private static void playStrikeKnockbackAnimation(LivingEntity target) {
+	static void playStrikeKnockbackAnimation(LivingEntity target) {
 		if (!(target instanceof ServerPlayer serverPlayer)) return;
 		NetworkHandler.sendToTrackingEntityAndSelf(
 				new TriggerAnimationS2C(serverPlayer.getUUID(), TriggerAnimationS2C.AnimationType.KI_ANIMATION, 0, -1, STRIKE_KNOCKBACK_ANIM),

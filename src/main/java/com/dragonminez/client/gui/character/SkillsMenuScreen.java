@@ -349,6 +349,8 @@ public class SkillsMenuScreen extends BaseMenuScreen {
 				});
 				break;
 			case STRIKE:
+				// Zenkai: a entrada do criador de strikes. Sem lambda nova nesta tela: o ZE mira lambda$initBindButtons$19.
+				skillNames.add(NEW_SKILL_ENTRY);
 				statsData.getTechniques().getUnlockedTechniques().forEach((id, technique) -> {
 					if (technique instanceof StrikeAttackData) skillNames.add(id);
 				});
@@ -615,7 +617,8 @@ public class SkillsMenuScreen extends BaseMenuScreen {
 	}
 
 	private void initCreateSkillButton() {
-		if (statsData == null || currentCategory != SkillCategory.KI || !NEW_SKILL_ENTRY.equals(selectedSkill)) return;
+		if (statsData == null || (currentCategory != SkillCategory.KI && currentCategory != SkillCategory.STRIKE)
+				|| !NEW_SKILL_ENTRY.equals(selectedSkill)) return;
 
 		int rightPanelX = getUiWidth() - 158;
 		int centerY = getUiHeight() / 2;
@@ -1142,7 +1145,7 @@ public class SkillsMenuScreen extends BaseMenuScreen {
 		TextUtil.drawCenteredStringWithBorder(graphics, this.font, tr("gui.dragonminez.character_stats.info").withStyle(style -> style.withBold(true)), panelX + 70, panelY + 16, 0xFFFFD700);
 
 		if (selectedSkill != null && statsData != null) {
-			if (currentCategory == SkillCategory.KI && NEW_SKILL_ENTRY.equals(selectedSkill))
+			if ((currentCategory == SkillCategory.KI || currentCategory == SkillCategory.STRIKE) && NEW_SKILL_ENTRY.equals(selectedSkill))
 				renderNewSkillPlaceholder(graphics, panelX, panelY);
 			else if (currentCategory == SkillCategory.KI || currentCategory == SkillCategory.STRIKE || currentCategory == SkillCategory.EVASION)
 				renderTechniqueDetails(graphics, panelX, panelY, mouseX, mouseY);
@@ -1151,7 +1154,12 @@ public class SkillsMenuScreen extends BaseMenuScreen {
 	}
 
 	private void renderNewSkillPlaceholder(GuiGraphics graphics, int panelX, int panelY) {
-		TextUtil.drawCenteredStringWithBorder(graphics, this.font, tr("gui.dragonminez.skills.new_skill").withStyle(ChatFormatting.BOLD), panelX + 70, panelY + 48, 0xFFFFFFFF);
+		boolean strike = currentCategory == SkillCategory.STRIKE;
+		TextUtil.drawCenteredStringWithBorder(graphics, this.font, tr(strike ? "gui.dragonminez.strike_creator.new_strike" : "gui.dragonminez.skills.new_skill").withStyle(ChatFormatting.BOLD), panelX + 70, panelY + 48, 0xFFFFFFFF);
+		if (strike && statsData != null) {
+			int owned = CustomStrikes.countOwned(statsData.getTechniques());
+			TextUtil.drawCenteredStringWithBorder(graphics, this.font, tr("gui.dragonminez.strike_creator.owned", owned, CustomStrikeRules.personalLimit()), panelX + 70, panelY + 64, 0xFFCCCCCC);
+		}
 	}
 
 	private void renderTechniqueDetails(GuiGraphics graphics, int panelX, int panelY, int mouseX, int mouseY) {
@@ -1557,7 +1565,7 @@ public class SkillsMenuScreen extends BaseMenuScreen {
 	}
 
 	private String getDisplayNameForEntry(String entryId) {
-		if (NEW_SKILL_ENTRY.equals(entryId)) return tr("gui.dragonminez.skills.new_skill").getString();
+		if (NEW_SKILL_ENTRY.equals(entryId)) return tr(currentCategory == SkillCategory.STRIKE ? "gui.dragonminez.strike_creator.new_strike" : "gui.dragonminez.skills.new_skill").getString();
 		if (statsData == null) return entryId;
 		TechniqueData technique = statsData.getTechniques().getUnlockedTechniques().get(entryId);
 		if (technique == null || technique.getName() == null || technique.getName().isEmpty()) return entryId;
@@ -1573,7 +1581,10 @@ public class SkillsMenuScreen extends BaseMenuScreen {
 	}
 
 	private void openTechniqueCreator() {
-		if (this.minecraft != null) this.minecraft.setScreen(new TechniqueStyleScreen(this));
+		if (this.minecraft == null) return;
+		// Zenkai: na aba de strikes, o criador de strikes.
+		if (currentCategory == SkillCategory.STRIKE) this.minecraft.setScreen(new StrikeStyleScreen(this));
+		else this.minecraft.setScreen(new TechniqueStyleScreen(this));
 	}
 
 	private void renderPlayerModel(GuiGraphics graphics, int x, int y, int scale, float mouseX, float mouseY, boolean isFormPreview) {

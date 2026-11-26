@@ -641,6 +641,56 @@ public abstract class DMZEvent extends Event {
 			this.amount = amount;
 		}
 	}
+
+	/**
+	 * Zenkai: fired on the server when a player asks the strike creator for a custom strike, after the recipe was
+	 * validated and its numbers computed ({@link #getStrike()}), before any TP is charged. Cancel it to refuse the
+	 * creation; {@link #getDenyMessage()} is shown to the player. {@link #setTpCost} sets the price and
+	 * {@link #setMaxCustomStrikes} the per-player limit (the server checks it after the event).
+	 */
+	@Cancelable
+	@Getter
+	public static class CustomStrikeCreateEvent extends Event {
+		private final ServerPlayer player;
+		private final StatsData statsData;
+		private final StrikeAttackData strike;
+		private final int ownedCustomStrikes;
+		@Setter
+		private int tpCost;
+		@Setter
+		private int maxCustomStrikes;
+		@Setter
+		private String denyMessage;
+
+		public CustomStrikeCreateEvent(ServerPlayer player, StatsData statsData, StrikeAttackData strike,
+		                               int ownedCustomStrikes, int tpCost, int maxCustomStrikes) {
+			this.player = player;
+			this.statsData = statsData;
+			this.strike = strike;
+			this.ownedCustomStrikes = ownedCustomStrikes;
+			this.tpCost = tpCost;
+			this.maxCustomStrikes = maxCustomStrikes;
+		}
+	}
+
+	/**
+	 * Zenkai: fired on the server after a custom strike was created and its TP was charged ({@link #getTpPaid()}).
+	 * Informational (logs, achievements); it can't be canceled.
+	 */
+	@Getter
+	public static class CustomStrikeCreatedEvent extends Event {
+		private final ServerPlayer player;
+		private final StatsData statsData;
+		private final StrikeAttackData strike;
+		private final int tpPaid;
+
+		public CustomStrikeCreatedEvent(ServerPlayer player, StatsData statsData, StrikeAttackData strike, int tpPaid) {
+			this.player = player;
+			this.statsData = statsData;
+			this.strike = strike;
+			this.tpPaid = tpPaid;
+		}
+	}
 }
 
 

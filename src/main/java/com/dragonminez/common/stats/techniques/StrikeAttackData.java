@@ -18,6 +18,16 @@ public class StrikeAttackData extends TechniqueData {
 	private int cooldownLevel;
 	private String animationId;
 	private int durationTicks;
+	// Zenkai: a receita do strike personalizado (vazia nos strikes do mestre). Ver CustomStrikes.
+	private String customMoves = "";
+	private String customFinisher = "";
+	private int customColorPrimary = CustomStrikes.DEFAULT_PRIMARY_COLOR;
+	private int customColorSecondary = CustomStrikes.DEFAULT_SECONDARY_COLOR;
+
+	/** Zenkai: strike feito no criador de strikes (id cstrike_ e receita salva). */
+	public boolean isCustomStrike() {
+		return CustomStrikes.isCustomId(this.id) && this.customMoves != null && !this.customMoves.isEmpty();
+	}
 
 	public void applyConfigDefaults() {
 		TechniqueConfig.StrikeAttackConfig cfg = ConfigManager.getTechniqueConfig().getStrikeConfig(this.id);
@@ -44,6 +54,9 @@ public class StrikeAttackData extends TechniqueData {
 	public int getActualCooldown() {
 		TechniqueConfig.StrikeAttackConfig cfg = ConfigManager.getTechniqueConfig().getStrikeConfig(this.id);
 		int base = Math.max(0, cfg.getCooldownTicks());
+		// Zenkai: o strike personalizado tem a recarga dele, feita na criacao; a do techniques.json e a do servidor
+		// (CustomStrikeRules) viram o piso.
+		if (CustomStrikes.isCustomId(this.id)) base = Math.max(base, Math.max(this.cooldown, CustomStrikeRules.minCooldownTicks()));
 		return Math.max(1, Math.round(base * getReductionLevelMultiplier(cooldownLevel)));
 	}
 
@@ -97,6 +110,12 @@ public class StrikeAttackData extends TechniqueData {
 		tag.putInt("DurationTicks", this.durationTicks);
 		tag.putInt("CastTime", this.castTime);
 		tag.putInt("Cooldown", this.cooldown);
+		if (isCustomStrike()) {
+			tag.putString("CustomMoves", this.customMoves);
+			tag.putString("CustomFinisher", this.customFinisher != null ? this.customFinisher : "");
+			tag.putInt("CustomColorPrimary", this.customColorPrimary);
+			tag.putInt("CustomColorSecondary", this.customColorSecondary);
+		}
 		return tag;
 	}
 
@@ -116,6 +135,10 @@ public class StrikeAttackData extends TechniqueData {
 		if (this.durationTicks <= 0) this.durationTicks = 60;
 		this.castTime = tag.getInt("CastTime");
 		this.cooldown = tag.getInt("Cooldown");
+		this.customMoves = tag.contains("CustomMoves") ? tag.getString("CustomMoves") : "";
+		this.customFinisher = tag.contains("CustomFinisher") ? tag.getString("CustomFinisher") : "";
+		this.customColorPrimary = tag.contains("CustomColorPrimary") ? tag.getInt("CustomColorPrimary") : CustomStrikes.DEFAULT_PRIMARY_COLOR;
+		this.customColorSecondary = tag.contains("CustomColorSecondary") ? tag.getInt("CustomColorSecondary") : CustomStrikes.DEFAULT_SECONDARY_COLOR;
 	}
 
 	@Override
@@ -123,6 +146,8 @@ public class StrikeAttackData extends TechniqueData {
 		TechniqueConfig.StrikeAttackConfig cfg = ConfigManager.getTechniqueConfig().getStrikeConfig(this.id);
 		double baseDamage = statsData.getStrikeDamageNoForms() * getActualDamageMultiplier() * Math.max(0.0, cfg.getDamageMultiplier());
 		double costMult = Math.max(0.0, cfg.getKiCostMultiplier());
+		// Zenkai: a finalizacao de explosao de ki do strike personalizado gasta mais ki.
+		if (isCustomStrike()) costMult *= CustomStrikes.parseFinisher(this.customFinisher).kiFactor();
 		return Math.max(5.0, (baseDamage * 0.35 * costMult) / 2);
 	}
 }

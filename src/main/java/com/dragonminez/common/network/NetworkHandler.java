@@ -695,6 +695,31 @@ public class NetworkHandler {
 				.encoder(AssimilationVfxS2C::encode)
 				.consumerMainThread(AssimilationVfxS2C::handle)
 				.add();
+
+		// Zenkai: criador de strikes. Pacote novo so no fim: o id e a ordem do registro.
+		net.messageBuilder(CreateCustomStrikeC2S.class, id(), NetworkDirection.PLAY_TO_SERVER)
+				.decoder(CreateCustomStrikeC2S::new)
+				.encoder(CreateCustomStrikeC2S::toBytes)
+				.consumerMainThread(CreateCustomStrikeC2S::handle)
+				.add();
+
+		net.messageBuilder(CustomStrikeResultS2C.class, id(), NetworkDirection.PLAY_TO_CLIENT)
+				.decoder(CustomStrikeResultS2C::new)
+				.encoder(CustomStrikeResultS2C::encode)
+				.consumerMainThread(CustomStrikeResultS2C::handle)
+				.add();
+
+		net.messageBuilder(CustomStrikeRulesS2C.class, id(), NetworkDirection.PLAY_TO_CLIENT)
+				.decoder(CustomStrikeRulesS2C::new)
+				.encoder(CustomStrikeRulesS2C::encode)
+				.consumerMainThread(CustomStrikeRulesS2C::handle)
+				.add();
+
+		net.messageBuilder(RequestCustomStrikeRulesC2S.class, id(), NetworkDirection.PLAY_TO_SERVER)
+				.decoder(RequestCustomStrikeRulesC2S::new)
+				.encoder(RequestCustomStrikeRulesC2S::toBytes)
+				.consumerMainThread(RequestCustomStrikeRulesC2S::handle)
+				.add();
 	}
 
 	public static <MSG> void sendToServer(MSG message) {

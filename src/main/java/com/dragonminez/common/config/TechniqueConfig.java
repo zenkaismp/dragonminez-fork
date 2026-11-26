@@ -1,5 +1,6 @@
 package com.dragonminez.common.config;
 
+import com.dragonminez.common.stats.techniques.CustomStrikes;
 import com.dragonminez.common.stats.techniques.KiAttackData;
 import com.dragonminez.common.stats.techniques.PredefinedTechniques;
 import com.google.gson.JsonObject;
@@ -42,6 +43,11 @@ public class TechniqueConfig {
 			cfg.setCooldownTicks(defaultStrikeCooldownTicks(strikeId));
 			strikeAttacks.put(strikeId, cfg);
 		}
+		// Zenkai: a entrada de todos os strikes personalizados. A recarga daqui e o piso da recarga deles; o resto
+		// (XP, custo de ki, dano) vale como em qualquer strike. Arquivo antigo ganha a entrada no addMissingV22Defaults.
+		StrikeAttackConfig custom = StrikeAttackConfig.defaults();
+		custom.setCooldownTicks(defaultStrikeCooldownTicks(CustomStrikes.CONFIG_KEY));
+		strikeAttacks.put(CustomStrikes.CONFIG_KEY, custom);
 		for (String evasionId : PredefinedTechniques.EVASION_IDS) {
 			EvasionAttackConfig cfg = EvasionAttackConfig.defaults();
 			cfg.setCooldownTicks(defaultEvasionCooldownTicks(evasionId));
@@ -83,6 +89,7 @@ public class TechniqueConfig {
 			case "dimensional_sword_attack", "android_combo" -> 380;
 			case "darkness_eye_beam" -> 410;
 			case "meteor_burst" -> 600;
+			case CustomStrikes.CONFIG_KEY -> CustomStrikes.DEFAULT_MIN_COOLDOWN_TICKS;
 			default -> 160;
 		};
 	}
@@ -179,11 +186,13 @@ public class TechniqueConfig {
 
 	public StrikeAttackConfig getStrikeConfig(String strikeId) {
 		if (strikeId == null || strikeId.isEmpty()) return StrikeAttackConfig.defaults();
-		StrikeAttackConfig config = strikeAttacks.get(strikeId.toLowerCase());
+		// Zenkai: todo strike personalizado (id cstrike_...) le a entrada "custom".
+		String key = CustomStrikes.isCustomId(strikeId) ? CustomStrikes.CONFIG_KEY : strikeId.toLowerCase();
+		StrikeAttackConfig config = strikeAttacks.get(key);
 		// v2.2 (0242f7fa9): golpe sem entrada no arquivo usa a recarga padrao dele, nao a generica.
 		if (config != null) return config;
 		StrikeAttackConfig fallback = StrikeAttackConfig.defaults();
-		fallback.setCooldownTicks(defaultStrikeCooldownTicks(strikeId.toLowerCase()));
+		fallback.setCooldownTicks(defaultStrikeCooldownTicks(key));
 		return fallback;
 	}
 
