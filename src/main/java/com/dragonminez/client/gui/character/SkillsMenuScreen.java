@@ -804,7 +804,47 @@ public class SkillsMenuScreen extends BaseMenuScreen {
 		if (formsTransitionProgress < 1.0f) renderRightPanel(graphics, currentRightX, getUiHeight() / 2 - 105, uiMouseX, uiMouseY);
 
 		super.render(graphics, uiMouseX, uiMouseY, partialTick);
+		if (formsTransitionProgress <= 0.0f) renderTechniqueUpgradeTooltip(graphics, uiMouseX, uiMouseY);
 		endUiScale(graphics);
+	}
+
+	/**
+	 * Zenkai, pacote 134: o mouse em cima do botao de melhoria mostra o que o proximo nivel rende de verdade
+	 * ({@link TechniqueCurve}: acima do 20 cada nivel rende menos) e, no dano, o custo de ki que o golpe passa a cobrar.
+	 */
+	private void renderTechniqueUpgradeTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+		if (selectedSkill == null || statsData == null) return;
+		TechniqueData tech = statsData.getTechniques().getUnlockedTechniques().get(selectedSkill);
+		if (!(tech instanceof KiAttackData) && !(tech instanceof StrikeAttackData)) return;
+		String stat = btnDmg != null && btnDmg.isHovered() ? "damage"
+				: btnSize != null && btnSize.isHovered() ? "size"
+				: btnSpeed != null && btnSpeed.isHovered() ? "speed"
+				: btnPen != null && btnPen.isHovered() ? "armor_pen" : null;
+		if (stat == null) return;
+
+		int level;
+		String gain;
+		if (tech instanceof KiAttackData ki) {
+			switch (stat) {
+				case "damage" -> { level = ki.getDamageLevel(); gain = String.format(Locale.US, "+%.3fx", TechniqueCurve.nextGain(level, TechniqueCurve.KI_DAMAGE_STEP)); }
+				case "size" -> { level = ki.getSizeLevel(); gain = String.format(Locale.US, "+%.3f", TechniqueCurve.nextGain(level, TechniqueCurve.SIZE_STEP)); }
+				case "speed" -> { level = ki.getSpeedLevel(); gain = String.format(Locale.US, "+%.3f", TechniqueCurve.nextGain(level, TechniqueCurve.SPEED_STEP)); }
+				default -> { level = ki.getArmorPenLevel(); gain = "+" + TechniqueCurve.nextGainInt(level, TechniqueCurve.ARMOR_PEN_STEP); }
+			}
+		} else {
+			if (!"damage".equals(stat)) return;
+			level = ((StrikeAttackData) tech).getDamageLevel();
+			gain = String.format(Locale.US, "+%.3fx", TechniqueCurve.nextGain(level, TechniqueCurve.STRIKE_DAMAGE_STEP));
+		}
+
+		List<Component> lines = new ArrayList<>();
+		lines.add(Component.translatable("gui.dragonminez.technique.next_level", level + 1, gain).withStyle(ChatFormatting.GOLD));
+		if (level >= TechniqueCurve.LINEAR_LEVELS)
+			lines.add(Component.translatable("gui.dragonminez.technique.next_level_less").withStyle(ChatFormatting.GRAY));
+		if ("damage".equals(stat) && level + 1 > TechniqueCurve.LINEAR_LEVELS)
+			lines.add(Component.translatable("gui.dragonminez.technique.next_level_ki",
+					String.format(Locale.US, "x%.2f", TechniqueCurve.kiCostFactor(level + 1))).withStyle(ChatFormatting.RED));
+		TextUtil.renderAdvancedTooltip(graphics, this.font, mouseX, mouseY, getUiWidth(), getUiHeight(), null, lines, null, 0xFFFFFF);
 	}
 
 	private void renderFormsTree(GuiGraphics graphics, int mouseX, int mouseY) {

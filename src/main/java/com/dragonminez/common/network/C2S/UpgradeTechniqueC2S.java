@@ -7,6 +7,7 @@ import com.dragonminez.common.network.S2C.ProgressionSyncS2C;
 import com.dragonminez.common.stats.techniques.EvasionAttackData;
 import com.dragonminez.common.stats.techniques.KiAttackData;
 import com.dragonminez.common.stats.techniques.StrikeAttackData;
+import com.dragonminez.common.stats.techniques.TechniqueCurve;
 import com.dragonminez.common.stats.techniques.TechniqueData;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -51,28 +52,29 @@ public class UpgradeTechniqueC2S {
 							switch (statType) {
 								case "damage" -> {
 									if (tech instanceof KiAttackData ki) {
-										ki.setDamageMultiplier(ki.getDamageMultiplier() + 0.05f);
+										// Zenkai, pacote 134: o nivel rende o que a curva da (bonus(n+1) - bonus(n))
+										ki.setDamageMultiplier(ki.getDamageMultiplier() + (float) TechniqueCurve.nextGain(ki.getDamageLevel(), TechniqueCurve.KI_DAMAGE_STEP));
 										ki.setDamageLevel(ki.getDamageLevel() + 1);
 									} else if (tech instanceof StrikeAttackData st) {
-										st.setDamageMultiplier(st.getDamageMultiplier() + 0.075f);
+										st.setDamageMultiplier(st.getDamageMultiplier() + (float) TechniqueCurve.nextGain(st.getDamageLevel(), TechniqueCurve.STRIKE_DAMAGE_STEP));
 										st.setDamageLevel(st.getDamageLevel() + 1);
 									}
 								}
 								case "size" -> {
 									if (tech instanceof KiAttackData ki) {
-										ki.setSize(ki.getSize() + 0.1f);
+										ki.setSize(ki.getSize() + (float) TechniqueCurve.nextGain(ki.getSizeLevel(), TechniqueCurve.SIZE_STEP));
 										ki.setSizeLevel(ki.getSizeLevel() + 1);
 									}
 								}
 								case "speed" -> {
 									if (tech instanceof KiAttackData ki) {
-										ki.setSpeed(ki.getSpeed() + 0.05f);
+										ki.setSpeed(ki.getSpeed() + (float) TechniqueCurve.nextGain(ki.getSpeedLevel(), TechniqueCurve.SPEED_STEP));
 										ki.setSpeedLevel(ki.getSpeedLevel() + 1);
 									}
 								}
 								case "armor_pen" -> {
 									if (tech instanceof KiAttackData ki) {
-										ki.setArmorPenetration(ki.getArmorPenetration() + 1);
+										ki.setArmorPenetration(ki.getArmorPenetration() + TechniqueCurve.nextGainInt(ki.getArmorPenLevel(), TechniqueCurve.ARMOR_PEN_STEP));
 										ki.setArmorPenLevel(ki.getArmorPenLevel() + 1);
 									}
 								}

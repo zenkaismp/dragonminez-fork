@@ -218,7 +218,9 @@ public class KiAttackData extends TechniqueData {
 		double configCostMult = Math.max(0.0, cfg.getKiCostMultiplier());
 		KiType resolvedType = this.kiType != null ? this.kiType : KiType.SMALL_BALL;
 		double overload = largeOverloadKiMultiplier(resolvedType, this.damageMultiplier);
-		return Math.max(5.0, ((damageDone * 0.5 + complexityFactor) * typeMult * utilMult * configCostMult * secondaryCostMultiplier() * overload) / 2);
+		// Zenkai, pacote 134: cada nivel de dano acima do 20 cobra +1% de ki, depois do piso de 5
+		return Math.max(5.0, ((damageDone * 0.5 + complexityFactor) * typeMult * utilMult * configCostMult * secondaryCostMultiplier() * overload) / 2)
+				* TechniqueCurve.kiCostFactor(this.damageLevel);
 	}
 
 	private static boolean isTransformed(StatsData statsData) {
@@ -233,7 +235,8 @@ public class KiAttackData extends TechniqueData {
 		double cap = isTransformed(statsData) ? cfg.getTransformedSizeCap() : cfg.getBaseSizeCap();
 		if (cap <= 0.0) return getSize();
 
-		float xpBonus = Math.max(0.0F, this.sizeLevel * 0.1F);
+		// Zenkai, pacote 134: o bonus dos niveis de tamanho pela curva
+		float xpBonus = Math.max(0.0F, TechniqueCurve.bonusF(this.sizeLevel, TechniqueCurve.SIZE_STEP));
 		float authored = Math.max(0.0F, this.size - xpBonus);
 
 		double floor = Math.min(authored, cap);
@@ -288,17 +291,35 @@ public class KiAttackData extends TechniqueData {
 		data.cooldownLevel = tag.getInt("CooldownLevel");
 		data.speedLevel = tag.getInt("SpeedLevel");
 		data.sizeLevel = tag.getInt("SizeLevel");
+		// Zenkai, pacote 134: NBT salvo antes da curva tem o passo inteiro por nivel
+		data.curveStored = tag.getBoolean(TechniqueCurve.NBT_MARK);
 		return data;
+	}
+
+	/**
+	 * Zenkai, pacote 134: o valor em memoria esta na curva ({@link TechniqueCurve}). So o {@link #upgradeSnapshot} de um NBT
+	 * salvo antes dela (sem a marca) tem o passo inteiro por nivel. Nao e salvo: o save sempre grava na curva.
+	 */
+	private transient boolean curveStored = true;
+
+	/** O bonus dos niveis como o valor esta guardado: pela curva, ou o passo inteiro no NBT antigo. */
+	private float levelBonus(int level, float step) {
+		return curveStored ? TechniqueCurve.bonusF(level, step) : (float) TechniqueCurve.linear(level, step);
+	}
+
+	private int levelBonusInt(int level) {
+		return curveStored ? TechniqueCurve.bonusInt(level, TechniqueCurve.ARMOR_PEN_STEP) : Math.max(0, level);
 	}
 
 	private int upgradeXpCostAt(TechniqueConfig.TechniqueTypeConfig cfg, int totalUpgrades) {
 		int baseMin = Math.max(0, cfg.getMinXPCost());
 		double multiplier = Math.max(0.0, cfg.getXpCostMultiplier());
 
-		float initialDamage = Math.max(0.0f, this.damageMultiplier - (this.damageLevel * 0.05f));
-		float initialSize = Math.max(0.0f, this.size - (this.sizeLevel * 0.1f));
-		float initialSpeed = Math.max(0.0f, this.speed - (this.speedLevel * 0.05f));
-		int initialArmorPen = Math.max(0, this.armorPenetration - this.armorPenLevel);
+		// Zenkai, pacote 134: o preco do nivel nao muda; a base sai pela regra com que o valor esta guardado
+		float initialDamage = Math.max(0.0f, this.damageMultiplier - levelBonus(this.damageLevel, TechniqueCurve.KI_DAMAGE_STEP));
+		float initialSize = Math.max(0.0f, this.size - levelBonus(this.sizeLevel, TechniqueCurve.SIZE_STEP));
+		float initialSpeed = Math.max(0.0f, this.speed - levelBonus(this.speedLevel, TechniqueCurve.SPEED_STEP));
+		int initialArmorPen = Math.max(0, this.armorPenetration - levelBonusInt(this.armorPenLevel));
 
 		KiType resolvedType = this.kiType != null ? this.kiType : KiType.SMALL_BALL;
 		float initialComplexity = getWeightedComplexity(initialDamage, sizeComplexityRatio(resolvedType, initialSize), initialSpeed, initialArmorPen);
@@ -389,10 +410,10 @@ public class KiAttackData extends TechniqueData {
 		this.tpCost = Math.max(10, Math.round(tpBase));
 
 		if (!PredefinedTechniques.isPredefinedTechniqueId(this.id)) {
-			float initialDamage = Math.max(0.0f, normalized[0] - (damageLevel * 0.05f));
-			float initialSize = Math.max(0.0f, normalized[1] - (sizeLevel * 0.1f));
-			float initialSpeed = Math.max(0.0f, normalized[2] - (speedLevel * 0.05f));
-			int initialArmorPen = Math.max(0, Math.round(normalized[3]) - armorPenLevel);
+			float initialDamage = Math.max(0.0f, normalized[0] - levelBonus(damageLevel, TechniqueCurve.KI_DAMAGE_STEP));
+			float initialSize = Math.max(0.0f, normalized[1] - levelBonus(sizeLevel, TechniqueCurve.SIZE_STEP));
+			float initialSpeed = Math.max(0.0f, normalized[2] - levelBonus(speedLevel, TechniqueCurve.SPEED_STEP));
+			int initialArmorPen = Math.max(0, Math.round(normalized[3]) - levelBonusInt(armorPenLevel));
 
 			float initialComplexity = getWeightedComplexity(initialDamage, sizeComplexityRatio(resolvedType, initialSize), initialSpeed, initialArmorPen);
 			this.castTime = 0;
@@ -575,6 +596,7 @@ public class KiAttackData extends TechniqueData {
 		tag.putInt("CooldownLevel", cooldownLevel);
 		tag.putInt("SpeedLevel", speedLevel);
 		tag.putInt("SizeLevel", sizeLevel);
+		tag.putBoolean(TechniqueCurve.NBT_MARK, true);
 		tag.putString("SecondaryEffectType", secondaryEffectType != null ? secondaryEffectType.name() : SecondaryEffectType.NONE.name());
 		tag.putString("AffectedStat", affectedStat != null ? affectedStat.name() : "");
 		tag.putFloat("SecondaryIntensity", secondaryIntensity);
@@ -638,12 +660,21 @@ public class KiAttackData extends TechniqueData {
 
 		KiAttackData template = PredefinedTechniques.REGISTRY.get(this.id);
 		if (template != null && template != this) {
-			this.damageMultiplier = template.getDamageMultiplier() + Math.max(0, this.damageLevel) * 0.05f;
-			this.size = template.getSize() + Math.max(0, this.sizeLevel) * 0.1f;
-			this.speed = template.getSpeed() + Math.max(0, this.speedLevel) * 0.05f;
-			this.armorPenetration = template.getArmorPenetration() + Math.max(0, this.armorPenLevel);
+			// Zenkai, pacote 134: o molde mais os niveis pela curva
+			this.damageMultiplier = template.getDamageMultiplier() + TechniqueCurve.bonusF(this.damageLevel, TechniqueCurve.KI_DAMAGE_STEP);
+			this.size = template.getSize() + TechniqueCurve.bonusF(this.sizeLevel, TechniqueCurve.SIZE_STEP);
+			this.speed = template.getSpeed() + TechniqueCurve.bonusF(this.speedLevel, TechniqueCurve.SPEED_STEP);
+			this.armorPenetration = template.getArmorPenetration() + TechniqueCurve.bonusInt(this.armorPenLevel, TechniqueCurve.ARMOR_PEN_STEP);
 			this.cooldown = template.getCooldown();
+		} else if (!tag.getBoolean(TechniqueCurve.NBT_MARK)) {
+			// Zenkai, pacote 134: o golpe criado soma o passo a cada compra e nao tem molde. Salvo antes da curva, passa
+			// pra ela uma vez (base = valor - nivel x passo; valor = base + curva). O save grava a marca.
+			this.damageMultiplier = TechniqueCurve.convert(this.damageMultiplier, this.damageLevel, TechniqueCurve.KI_DAMAGE_STEP);
+			this.size = TechniqueCurve.convert(this.size, this.sizeLevel, TechniqueCurve.SIZE_STEP);
+			this.speed = TechniqueCurve.convert(this.speed, this.speedLevel, TechniqueCurve.SPEED_STEP);
+			this.armorPenetration = TechniqueCurve.convertInt(this.armorPenetration, this.armorPenLevel, TechniqueCurve.ARMOR_PEN_STEP);
 		}
+		this.curveStored = true;
 
 		try { this.secondaryEffectType = SecondaryEffectType.valueOf(tag.getString("SecondaryEffectType")); }
 		catch (Exception e) { this.secondaryEffectType = SecondaryEffectType.NONE; }

@@ -106,6 +106,7 @@ public class StrikeAttackData extends TechniqueData {
 		tag.putFloat("DamageMultiplier", this.damageMultiplier);
 		tag.putInt("DamageLevel", this.damageLevel);
 		tag.putInt("CooldownLevel", this.cooldownLevel);
+		tag.putBoolean(TechniqueCurve.NBT_MARK, true);
 		tag.putString("AnimationId", this.animationId != null ? this.animationId : "");
 		tag.putInt("DurationTicks", this.durationTicks);
 		tag.putInt("CastTime", this.castTime);
@@ -130,6 +131,11 @@ public class StrikeAttackData extends TechniqueData {
 		this.damageMultiplier = tag.getFloat("DamageMultiplier");
 		this.damageLevel = tag.getInt("DamageLevel");
 		this.cooldownLevel = tag.getInt("CooldownLevel");
+		// Zenkai, pacote 134: o multiplicador do golpe fisico soma +0,075 a cada compra e nao e refeito a partir do molde.
+		// Salvo antes da curva, passa pra ela uma vez por personagem (base = valor - nivel x 0,075; valor = base + curva);
+		// o save grava a marca. Vale pro personagem guardado no slot quando ele entra (o slot carrega por aqui).
+		if (!tag.getBoolean(TechniqueCurve.NBT_MARK))
+			this.damageMultiplier = TechniqueCurve.convert(this.damageMultiplier, this.damageLevel, TechniqueCurve.STRIKE_DAMAGE_STEP);
 		this.animationId = tag.getString("AnimationId");
 		this.durationTicks = tag.contains("DurationTicks") ? tag.getInt("DurationTicks") : 60;
 		if (this.durationTicks <= 0) this.durationTicks = 60;
@@ -148,6 +154,7 @@ public class StrikeAttackData extends TechniqueData {
 		double costMult = Math.max(0.0, cfg.getKiCostMultiplier());
 		// Zenkai: a finalizacao de explosao de ki do strike personalizado gasta mais ki.
 		if (isCustomStrike()) costMult *= CustomStrikes.parseFinisher(this.customFinisher).kiFactor();
-		return Math.max(5.0, (baseDamage * 0.35 * costMult) / 2);
+		// Zenkai, pacote 134: cada nivel de dano acima do 20 cobra +1% de ki, depois do piso de 5
+		return Math.max(5.0, (baseDamage * 0.35 * costMult) / 2) * TechniqueCurve.kiCostFactor(this.damageLevel);
 	}
 }
